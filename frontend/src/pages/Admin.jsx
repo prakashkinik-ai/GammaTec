@@ -46,10 +46,24 @@ export default function Admin() {
       apiFetch('/tickets'),
       apiFetch('/stats'),
     ])
-    if (s) setStudents(s)
-    if (t) setTickets(t)
-    if (st) setStats(st)
+    // Accept both v1 (plain arrays) and v2 ({ success, customers / tickets }) response shapes
+    const studentList = Array.isArray(s) ? s : s?.customers || []
+    const ticketList = (Array.isArray(t) ? t : t?.tickets || []).map(tk => ({
+      ...tk,
+      student: tk.student || (tk.customerName ? { id: tk.customerId, name: tk.customerName, program: tk.customerProgram } : null),
+    }))
+    setStudents(studentList)
+    setTickets(ticketList)
+    if (st) setStats(normalizeStats(st, studentList, ticketList))
   }, [apiFetch])
+
+  function normalizeStats(st, studentList, ticketList) {
+    return {
+      ...st,
+      priority: st.priority || { high: ticketList.filter(tk => tk.priority === 'High' && tk.status !== 'Resolved').length },
+      fullTime: st.fullTime ?? studentList.filter(x => x.enrollmentStatus === 'Full-Time').length,
+    }
+  }
 
   useEffect(() => { loadData() }, [loadData])
 
@@ -73,7 +87,7 @@ export default function Admin() {
     if (data?.success) {
       setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, status } : t))
       setStudents(prev => prev.map(s => s.ticket?.id === ticketId ? { ...s, ticket: { ...s.ticket, status } } : s))
-      await apiFetch('/stats').then(st => { if (st) setStats(st) })
+      await loadData()
     }
   }
 
